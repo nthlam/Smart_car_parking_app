@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+ultralytics
+easyocr
+
+requests
+opencv-python
+# RPi.GPIO
+# simple-mfrc522
+
+PyQt5==5.15.7

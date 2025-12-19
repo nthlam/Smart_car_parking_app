@@ -1,0 +1,20 @@
+# Python virtual environment
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Model files (if too large for git)
+# *.onnx
+
+# Detection outputs
+detection_*.jpg
+
+# IDE files
+.vscode/
+.idea/
+
+# System files
+.DS_Store
+Thumbs.db

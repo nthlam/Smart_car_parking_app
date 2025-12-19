@@ -1,0 +1,418 @@
+# import sys
+# import time
+# import threading
+# from PyQt5.QtWidgets import QApplication, QMainWindow, QLabel, QVBoxLayout, QWidget, QTextEdit, QGridLayout, QGroupBox
+# from PyQt5.QtCore import QThread, pyqtSignal, Qt
+# from PyQt5.QtGui import QFont
+
+# # Import các module logic cũ của bạn
+# import config
+# from hardware_manager import HardwareManager
+# import api_client
+# import lpr_processor
+
+# # --- WORKER THREAD (Thay thế cho hàm main_loop) ---
+# class ParkingLogicThread(QThread):
+#     # Định nghĩa các tín hiệu để gửi dữ liệu ra giao diện
+#     log_signal = pyqtSignal(str)          # Thay cho print()
+#     card_signal = pyqtSignal(str)         # Cập nhật mã thẻ
+#     result_signal = pyqtSignal(dict, str) # Cập nhật thông tin chủ xe, biển số
+#     status_signal = pyqtSignal(str)       # Cập nhật trạng thái (Mời vào/Không đủ tiền)
+
+#     def run(self):
+#         """Hàm này chạy song song, chứa logic của main_loop cũ"""
+#         self.hw = HardwareManager()
+#         self.log_signal.emit(">>> HỆ THỐNG SẴN SÀNG <<<")
+
+#         try:
+#             while True:
+#                 # 1. Chờ thẻ (Blocking nhưng ở luồng riêng nên không treo GUI)
+#                 self.status_signal.emit("Đang chờ quẹt thẻ...")
+#                 card_id = self.hw.wait_for_rfid_card()
+#                 time.sleep(1) # Delay nhỏ
+                
+#                 if not card_id:
+#                     continue
+
+#                 self.log_signal.emit(f"[Logic] Nhận diện thẻ: {card_id}")
+#                 self.card_signal.emit(card_id)
+#                 self.status_signal.emit("Đang xử lý...")
+
+#                 # 2. Chạy 2 luồng con (API & LPR) như cũ
+#                 results = {}
+                
+#                 # Hàm wrapper để chạy trong threading.Thread
+#                 def api_worker():
+#                     self.log_signal.emit("[API] Đang check thẻ...")
+#                     info, status, msg = api_client.get_card_info(card_id)
+#                     if info:
+#                         results['info'] = info
+#                     else:
+#                         results['error_msg'] = msg
+#                         results['status'] = status
+
+#                 def lpr_worker():
+#                     self.log_signal.emit("[LPR] Đang soi biển số...")
+#                     # Lưu ý: Hàm này không nên cv2.imshow nếu muốn hiển thị trên PyQt
+#                     # Tốt nhất là trả về ảnh để PyQt hiển thị
+#                     plate, _, status = lpr_processor.show_camera_and_detect_plate(0)
+#                     if plate:
+#                         results['plate_number'] = plate
+#                     else:
+#                         if 'error_msg' not in results:
+#                              results['error_msg'] = status
+
+#                 api_thread = threading.Thread(target=api_worker)
+#                 lpr_thread = threading.Thread(target=lpr_worker)
+
+#                 api_thread.start()
+#                 lpr_thread.start()
+
+#                 # 3. Chờ kết quả
+#                 api_thread.join()
+#                 lpr_thread.join()
+
+#                 # 4. Xử lý kết quả & Gửi Signal ra GUI
+#                 if 'error_msg' in results:
+#                     self.log_signal.emit(f"[Lỗi] {results['error_msg']}")
+#                     self.status_signal.emit(f"LỖI: {results['error_msg']}")
+#                     continue
+
+#                 if 'info' in results and 'plate_number' in results:
+#                     info = results['info']
+#                     plate = results['plate_number']
+                    
+#                     # Gửi dữ liệu ra GUI
+#                     self.result_signal.emit(info, plate)
+
+#                     # Logic nghiệp vụ
+#                     if info.get('balance', 0) >= config.BALANCE_THRESHOLD:
+#                         self.log_signal.emit("Số dư đủ. Mở Barrier.")
+#                         self.status_signal.emit("MỜI XE VÀO")
+                        
+#                         api_client.log_entry(card_id, plate)
+#                         self.hw.control_barrier("open")
+#                     else:
+#                         self.log_signal.emit("Không đủ tiền.")
+#                         self.status_signal.emit("KHÔNG ĐỦ TIỀN")
+
+#         except Exception as e:
+#             self.log_signal.emit(f"Lỗi Fatal: {e}")
+#         finally:
+#             self.hw.cleanup()
+
+# # --- GIAO DIỆN CHÍNH ---
+# class ParkingApp(QMainWindow):
+#     def __init__(self):
+#         super().__init__()
+#         self.setWindowTitle("Hệ Thống Quản Lý Bãi Xe Thông Minh")
+#         self.resize(800, 600)
+#         self.initUI()
+        
+#         # Khởi động luồng logic
+#         self.logic_thread = ParkingLogicThread()
+#         self.connect_signals()
+#         self.logic_thread.start()
+
+#     def initUI(self):
+#         main_widget = QWidget()
+#         self.setCentralWidget(main_widget)
+#         layout = QGridLayout()
+#         main_widget.setLayout(layout)
+
+#         # 1. Khu vực trạng thái (To, Rõ ràng)
+#         self.lbl_status = QLabel("KHỞI ĐỘNG...")
+#         self.lbl_status.setAlignment(Qt.AlignCenter)
+#         self.lbl_status.setFont(QFont("Arial", 24, QFont.Bold))
+#         self.lbl_status.setStyleSheet("background-color: #2c3e50; color: white; padding: 20px;")
+#         layout.addWidget(self.lbl_status, 0, 0, 1, 2)
+
+#         # 2. Thông tin chi tiết
+#         grp_info = QGroupBox("Thông tin xe")
+#         info_layout = QVBoxLayout()
+        
+#         self.lbl_card = QLabel("Mã thẻ: ---")
+#         self.lbl_owner = QLabel("Chủ xe: ---")
+#         self.lbl_balance = QLabel("Số dư: ---")
+#         self.lbl_plate = QLabel("Biển số: ---")
+        
+#         for lbl in [self.lbl_card, self.lbl_owner, self.lbl_balance, self.lbl_plate]:
+#             lbl.setFont(QFont("Arial", 14))
+#             info_layout.addWidget(lbl)
+            
+#         grp_info.setLayout(info_layout)
+#         layout.addWidget(grp_info, 1, 0)
+
+#         # 3. Log hệ thống (Console ảo)
+#         grp_log = QGroupBox("Nhật ký hệ thống")
+#         log_layout = QVBoxLayout()
+#         self.txt_log = QTextEdit()
+#         self.txt_log.setReadOnly(True)
+#         log_layout.addWidget(self.txt_log)
+#         grp_log.setLayout(log_layout)
+#         layout.addWidget(grp_log, 1, 1)
+        
+#         layout.setColumnStretch(0, 1)
+#         layout.setColumnStretch(1, 1)
+
+#     def connect_signals(self):
+#         self.logic_thread.log_signal.connect(self.append_log)
+#         self.logic_thread.card_signal.connect(self.update_card)
+#         self.logic_thread.result_signal.connect(self.update_info)
+#         self.logic_thread.status_signal.connect(self.update_status)
+
+#     def append_log(self, text):
+#         self.txt_log.append(text)
+
+#     def update_card(self, card_id):
+#         self.lbl_card.setText(f"Mã thẻ: {card_id}")
+#         # Reset các trường khác khi có thẻ mới
+#         self.lbl_owner.setText("Chủ xe: Đang lấy...")
+#         self.lbl_balance.setText("Số dư: Đang lấy...")
+#         self.lbl_plate.setText("Biển số: Đang quét...")
+#         self.lbl_status.setStyleSheet("background-color: #f39c12; color: white; padding: 20px;") # Màu cam chờ
+
+#     def update_info(self, info, plate):
+#         self.lbl_owner.setText(f"Chủ xe: {info.get('owner', 'N/A')}")
+#         self.lbl_balance.setText(f"Số dư: {info.get('balance', 0):,} VNĐ")
+#         self.lbl_plate.setText(f"Biển số: {plate}")
+
+#     def update_status(self, text):
+#         self.lbl_status.setText(text)
+#         if "MỜI XE VÀO" in text:
+#             self.lbl_status.setStyleSheet("background-color: #27ae60; color: white; padding: 20px;") # Xanh lá
+#         elif "KHÔNG ĐỦ SO DU" in text or "LỖI" in text:
+#             self.lbl_status.setStyleSheet("background-color: #c0392b; color: white; padding: 20px;") # Đỏ
+
+# if __name__ == "__main__":
+#     app = QApplication(sys.argv)
+#     window = ParkingApp()
+#     window.show()
+#     sys.exit(app.exec_())
+
+
+
+
+# # fix logic 
+# # add Qlabel camera
+# # add read rc552
+
+import sys
+import time
+import threading
+import cv2  # Cần import cv2 để xử lý ảnh
+import numpy as np
+from PyQt5.QtWidgets import QApplication, QMainWindow, QLabel, QVBoxLayout, QWidget, QTextEdit, QGridLayout, QGroupBox
+from PyQt5.QtCore import QThread, pyqtSignal, Qt
+from PyQt5.QtGui import QFont, QPixmap, QImage
+
+import config
+from hardware_manager import HardwareManager
+import api_client
+# import lpr_processor  <-- Tạm thời không dùng hàm chụp ảnh cũ, ta lấy ảnh trực tiếp từ luồng Camera
+
+# --- LUỒNG CAMERA (CHẠY LIÊN TỤC ĐỂ CĂN CHỈNH) ---
+class CameraThread(QThread):
+    change_pixmap_signal = pyqtSignal(np.ndarray) # Tín hiệu gửi ảnh (dạng mảng numpy)
+
+    def run(self):
+        # Mở camera (0 là camera mặc định)
+        cap = cv2.VideoCapture(0)
+        
+        while True:
+            ret, frame = cap.read()
+            if ret:
+                # Gửi ảnh về Main Thread để hiển thị
+                self.change_pixmap_signal.emit(frame)
+                
+                # Lưu ảnh vào biến toàn cục hoặc config để logic LPR có thể lấy dùng ngay
+                config.CURRENT_FRAME = frame 
+            time.sleep(0.03) # ~30 FPS
+
+# --- LUỒNG LOGIC (RFID & LPR) ---
+class ParkingLogicThread(QThread):
+    log_signal = pyqtSignal(str)
+    card_signal = pyqtSignal(str)
+    result_signal = pyqtSignal(dict, str)
+    status_signal = pyqtSignal(str)
+
+    def run(self):
+        self.hw = HardwareManager()
+        self.log_signal.emit(">>> HỆ THỐNG SẴN SÀNG <<<")
+
+        try:
+            while True:
+                # 1. Chờ thẻ
+                self.status_signal.emit("Đang chờ quẹt thẻ...")
+                card_id = self.hw.wait_for_rfid_card()
+                time.sleep(1) 
+                
+                if not card_id: continue
+
+                self.log_signal.emit(f"[Logic] Nhận diện thẻ: {card_id}")
+                self.card_signal.emit(card_id)
+                self.status_signal.emit("Đang xử lý...")
+
+                # Lấy ảnh hiện tại từ Camera đang chạy
+                current_frame = getattr(config, 'CURRENT_FRAME', None)
+
+                results = {}
+                
+                def api_worker():
+                    self.log_signal.emit("[API] Đang check thẻ...")
+                    info, status, msg = api_client.get_card_info(card_id)
+                    if info: results['info'] = info
+                    else:
+                        results['error_msg'] = msg
+                        results['status'] = status
+
+                def lpr_worker():
+                    self.log_signal.emit("[LPR] Đang soi biển số...")
+                    # Thay vì mở camera lại, ta dùng ảnh frame đã chụp được từ CameraThread
+                    if current_frame is not None:
+                        # Gọi hàm xử lý LPR của bạn ở đây (truyền frame vào)
+                        # plate = lpr_processor.detect(current_frame) <-- Ví dụ
+                        
+                        # Giả lập xử lý
+                        time.sleep(1) 
+                        plate = "51G-AUTO.99" # Giả lập kết quả
+                        results['plate_number'] = plate
+                    else:
+                        results['error_msg'] = "Không lấy được ảnh camera"
+
+                api_thread = threading.Thread(target=api_worker)
+                lpr_thread = threading.Thread(target=lpr_worker)
+                api_thread.start(); lpr_thread.start()
+                api_thread.join(); lpr_thread.join()
+
+                # Xử lý kết quả (Giống cũ)
+                if 'error_msg' in results:
+                    self.log_signal.emit(f"[Lỗi] {results['error_msg']}")
+                    self.status_signal.emit(f"LỖI: {results['error_msg']}")
+                    continue
+
+                if 'info' in results and 'plate_number' in results:
+                    info = results['info']
+                    plate = results['plate_number']
+                    self.result_signal.emit(info, plate)
+
+                    if info.get('balance', 0) >= config.BALANCE_THRESHOLD:
+                        self.log_signal.emit("Số dư đủ. Mở Barrier.")
+                        self.status_signal.emit("MỜI XE VÀO")
+                        api_client.log_entry(card_id, plate)
+                        self.hw.control_barrier("open")
+                    else:
+                        self.log_signal.emit("Không đủ tiền.")
+                        self.status_signal.emit("KHÔNG ĐỦ TIỀN")
+
+        except Exception as e:
+            self.log_signal.emit(f"Lỗi Fatal: {e}")
+        finally:
+            self.hw.cleanup()
+
+# --- GIAO DIỆN CHÍNH ---
+class ParkingApp(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Hệ Thống Quản Lý Bãi Xe (Camera Live)")
+        self.resize(1000, 700)
+        self.initUI()
+        
+        # 1. Khởi động luồng Camera
+        self.camera_thread = CameraThread()
+        self.camera_thread.change_pixmap_signal.connect(self.update_image)
+        self.camera_thread.start()
+
+        # 2. Khởi động luồng Logic
+        self.logic_thread = ParkingLogicThread()
+        self.connect_signals()
+        self.logic_thread.start()
+
+    def initUI(self):
+        main_widget = QWidget()
+        self.setCentralWidget(main_widget)
+        layout = QGridLayout()
+        main_widget.setLayout(layout)
+
+        # Cột 1: Camera View (Để căn chỉnh)
+        self.lbl_camera = QLabel("Đang tải Camera...")
+        self.lbl_camera.setFixedSize(640, 480) # Kích thước chuẩn
+        self.lbl_camera.setStyleSheet("background-color: black; border: 2px solid green;")
+        self.lbl_camera.setAlignment(Qt.AlignCenter)
+        layout.addWidget(self.lbl_camera, 0, 0, 2, 1) # Chiếm 2 hàng
+
+        # Cột 2: Thông tin & Trạng thái
+        right_panel = QVBoxLayout()
+        
+        # Trạng thái
+        self.lbl_status = QLabel("KHỞI ĐỘNG...")
+        self.lbl_status.setAlignment(Qt.AlignCenter)
+        self.lbl_status.setFont(QFont("Arial", 20, QFont.Bold))
+        self.lbl_status.setStyleSheet("background-color: #2c3e50; color: white; padding: 10px;")
+        right_panel.addWidget(self.lbl_status)
+
+        # Thông tin xe
+        grp_info = QGroupBox("Thông tin xe")
+        info_layout = QVBoxLayout()
+        self.lbl_card = QLabel("Mã thẻ: ---")
+        self.lbl_owner = QLabel("Chủ xe: ---")
+        self.lbl_balance = QLabel("Số dư: ---")
+        self.lbl_plate = QLabel("Biển số: ---")
+        for lbl in [self.lbl_card, self.lbl_owner, self.lbl_balance, self.lbl_plate]:
+            lbl.setFont(QFont("Arial", 12))
+            info_layout.addWidget(lbl)
+        grp_info.setLayout(info_layout)
+        right_panel.addWidget(grp_info)
+
+        # Log
+        grp_log = QGroupBox("Log")
+        log_layout = QVBoxLayout()
+        self.txt_log = QTextEdit()
+        self.txt_log.setReadOnly(True)
+        log_layout.addWidget(self.txt_log)
+        grp_log.setLayout(log_layout)
+        right_panel.addWidget(grp_log)
+
+        # Add layout phải vào grid
+        layout.addLayout(right_panel, 0, 1, 2, 1)
+
+    def connect_signals(self):
+        self.logic_thread.log_signal.connect(self.append_log)
+        self.logic_thread.card_signal.connect(self.update_card)
+        self.logic_thread.result_signal.connect(self.update_info)
+        self.logic_thread.status_signal.connect(self.update_status)
+
+    # --- HÀM CẬP NHẬT ẢNH CAMERA ---
+    def update_image(self, cv_img):
+        """Chuyển đổi ảnh OpenCV sang QPixmap để hiển thị lên Label"""
+        try:
+            rgb_image = cv2.cvtColor(cv_img, cv2.COLOR_BGR2RGB)
+            h, w, ch = rgb_image.shape
+            bytes_per_line = ch * w
+            convert_to_Qt_format = QImage(rgb_image.data, w, h, bytes_per_line, QImage.Format_RGB888)
+            p = QPixmap.fromImage(convert_to_Qt_format)
+            
+            # Scale ảnh cho vừa khung Label
+            self.lbl_camera.setPixmap(p.scaled(self.lbl_camera.width(), self.lbl_camera.height(), Qt.KeepAspectRatio))
+        except Exception as e:
+            print(f"Error update image: {e}")
+
+    # Các hàm update UI cũ
+    def append_log(self, text): self.txt_log.append(text)
+    def update_card(self, card_id):
+        self.lbl_card.setText(f"Mã thẻ: {card_id}")
+        self.lbl_plate.setText("Biển số: Đang quét...")
+    def update_info(self, info, plate):
+        self.lbl_owner.setText(f"Chủ xe: {info.get('owner')}")
+        self.lbl_balance.setText(f"Số dư: {info.get('balance'):,}")
+        self.lbl_plate.setText(f"Biển số: {plate}")
+    def update_status(self, text):
+        self.lbl_status.setText(text)
+        if "MỜI" in text: self.lbl_status.setStyleSheet("background-color: #27ae60; color: white;")
+        elif "KHÔNG" in text or "LỖI" in text: self.lbl_status.setStyleSheet("background-color: #c0392b; color: white;")
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    window = ParkingApp()
+    window.show()
+    sys.exit(app.exec_())

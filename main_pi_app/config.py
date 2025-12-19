@@ -1,0 +1,24 @@
+# Chế độ chạy
+MOCK_MODE = False # Đặt là False khi muốn chạy code thật
+
+# API Server (check thẻ, log)
+API_BASE_URL = "http://localhost:3000"
+API_TIMEOUT = 20.0  # 5 giây timeout
+
+# AI Server (LPR)
+LPR_API_URL = "http://127.0.0.1:8000/get_plate"
+LPR_API_TIMEOUT = 20.0 # Timeout khi gọi AI server
+
+# JWT Token (sẽ được set sau khi login)
+JWT_TOKEN = None
+
+# Logic nghiệp vụ
+BALANCE_THRESHOLD = 50000 # Ngưỡng tiền
+META_FILES_DIR = "/home/lam/BTL/main_pi_app/meta_data"
+
+WINDOW_TITLE = "Parking Management System"
+REFRESH_INTERVAL = 100  # milliseconds
+
+# User credentials (để auto-login)
+API_USER_EMAIL = "admin1@gmail.com"  # Thay bằng email thật
+API_USER_PASSWORD = "123456789"        # Thay bằng password thật

@@ -7,7 +7,8 @@ import adminRoutes from './routes/adminRoutes';
 import authRoutes from './routes/authRoutes';
 import { authenticateToken, authorizeAdmin } from './middleware/auth';
 
-dotenv.config({ path: path.join(__dirname, '.env') });
+// Load .env từ thư mục gốc của project (car-park-backend/.env)
+dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
 const app = express();
 const port = process.env.PORT || 3000;

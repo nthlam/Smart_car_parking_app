@@ -1,0 +1,18 @@
+# GUI Application Dependencies
+# For main_pi_app GUI application
+
+# GUI Framework
+PyQt5==5.15.11
+
+# Computer Vision (Headless - no Qt GUI conflicts)
+opencv-python-headless==4.10.0.84
+
+# Numerical Computing
+numpy==1.26.4
+
+# HTTP Client for API calls
+requests==2.31.0
+
+# Optional: For Raspberry Pi hardware (uncomment if needed)
+# RPi.GPIO
+# mfrc522

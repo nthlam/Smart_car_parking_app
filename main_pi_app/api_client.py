@@ -161,3 +161,107 @@ def log_exit(card_id, plate_number, fee):
     except Exception as e:
         print(f"[LOG_EXIT] Loi: {e}")
         return False
+    
+def get_card_info(card_id):
+    """
+    Lấy thông tin thẻ từ API backend
+    
+    Returns:
+        tuple: (card_info, status_code, message)
+            - card_info (dict): Thông tin thẻ nếu thành công, None nếu lỗi
+            - status_code (int): HTTP status code
+            - message (str): Thông báo lỗi hoặc thành công
+    
+    API Endpoint: GET /admin/cards/{card_id}
+    Response format:
+    {
+        "status": "success",
+        "data": {
+            "card_id": "CARD001",
+            "user": {"user_id": "U001", "name": "John", "email": "..."},
+            "license_plate": "51G-12345",
+            "owner_name": "John Doe",
+            "balance": 100000,
+            "is_active": true,
+            "created_at": "2025-01-01T00:00:00.000Z"
+        }
+    }
+    """
+    try:
+        # Kiểm tra JWT token
+        if not config.JWT_TOKEN:
+            print("[GET_CARD_INFO] Chưa có JWT token, đang login...")
+            if not login():
+                return None, 401, "Không thể đăng nhập"
+        
+        url = f"{config.API_BASE_URL}/admin/cards/{card_id}"
+        
+        headers = {
+            'Authorization': f'Bearer {config.JWT_TOKEN}',
+            'Content-Type': 'application/json'
+        }
+        
+        response = requests.get(url, headers=headers, timeout=config.API_TIMEOUT)
+        
+        # Xử lý response
+        if response.status_code == 200:
+            data = response.json()
+            if data.get('status') == 'success':
+                card_data = data.get('data', {})
+                
+                # Format lại data cho dễ sử dụng
+                card_info = {
+                    'card_id': card_data.get('card_id'),
+                    'license_plate': card_data.get('license_plate'),
+                    'owner': card_data.get('owner_name'),  # Tên chủ xe
+                    'balance': card_data.get('balance', 0),
+                    'is_active': card_data.get('is_active', False),
+                    'user_info': card_data.get('user', {}),  # Thông tin user đầy đủ
+                    'created_at': card_data.get('created_at')
+                }
+                
+                print(f"[GET_CARD_INFO] Thành công: {card_info['owner']} - Số dư: {card_info['balance']:,} VNĐ")
+                return card_info, 200, "Lấy thông tin thành công"
+            else:
+                msg = data.get('message', 'Unknown error')
+                print(f"[GET_CARD_INFO] API trả về lỗi: {msg}")
+                return None, response.status_code, msg
+        
+        elif response.status_code == 404:
+            print(f"[GET_CARD_INFO] Không tìm thấy thẻ: {card_id}")
+            return None, 404, "Thẻ không tồn tại trong hệ thống"
+        
+        elif response.status_code == 401:
+            # Token hết hạn, thử login lại
+            print("[GET_CARD_INFO] Token hết hạn, đang login lại...")
+            if login():
+                # Retry với token mới
+                return get_card_info(card_id)
+            return None, 401, "Token hết hạn và không thể đăng nhập lại"
+        
+        else:
+            print(f"[GET_CARD_INFO] Lỗi HTTP {response.status_code}: {response.text}")
+            return None, response.status_code, f"Lỗi server: {response.status_code}"
+    
+    except requests.exceptions.Timeout:
+        print(f"[GET_CARD_INFO] Timeout khi gọi API (>{config.API_TIMEOUT}s)")
+        return None, 408, "Timeout - Server không phản hồi"
+    
+    except requests.exceptions.ConnectionError:
+        print("[GET_CARD_INFO] Không thể kết nối tới API server")
+        return None, 503, "Không thể kết nối server"
+    
+    except Exception as e:
+        print(f"[GET_CARD_INFO] Lỗi: {e}")
+        return None, 500, f"Lỗi: {str(e)}"
+    # card_info = {
+    #     'card_id': 'CARD001',
+    #     'license_plate': '51G-12345', 
+    #     'owner': 'Nguyễn Văn A',
+    #     'balance': 100000,
+    #     'is_active': True,
+    #     'user_info': {...},
+    #     'created_at': '...'
+    # }
+    # return card_info, 200, "Lấy thông tin thành công"
+

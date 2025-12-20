@@ -42,6 +42,7 @@ class ImgToPlate():
         
         boxes = detected_results[0].boxes.xyxy.tolist()
         final_plates = []
+        plate_text = ""  # Khởi tạo mặc định để tránh UnboundLocalError
 
         # BƯỚC 3: Lặp qua từng biển số tìm được
         for i, box in enumerate(boxes):
@@ -50,34 +51,21 @@ class ImgToPlate():
             # Crop ảnh biển số
             crop_object = img_matrix[y1:y2, x1:x2]
             
-            
-            ocr_result = self.ocr_model.ocr(crop_object)
-
-            # BƯỚC 5: Xử lý kết quả trả về (Parsing)
-            # Kết quả PaddleOCR trả về dạng list lồng nhau rất phức tạp
-            # Cấu trúc: [ [ [coords], (text, conf) ], ... ]
-            
-            plate_text = ""
-            # for res in ocr_result:
-                # res.print()
-                # res.save_to_json("output")
-            # print (ocr_result)
-            if ocr_result and ocr_result[0] is not None:
-                for line in ocr_result[0]["rec_texts"]:
-                    plate_text += line
-            # print(ocr_result[0]['rec_texts'])
-            
-            # if ocr_result and ocr_result[0] is not None:
-            #     # Gộp các dòng text lại (ví dụ biển 2 dòng)
-            #     for line in ocr_result:
-            #         text_content = line[1][0]
-            #         plate_text += text_content + " "
+            # BƯỚC 4: OCR biển số
+            try:
+                ocr_result = self.ocr_model.ocr(crop_object)
                 
-            #     plate_text = plate_text.strip()
-            #     final_plates.append(plate_text)
-            #     print(f"Plate {i}: {plate_text}")
-            # else:
-            #     print(f"Plate {i}: Unable to read text")
+                # BƯỚC 5: Xử lý kết quả trả về (Parsing)
+                if ocr_result and ocr_result[0] is not None:
+                    for line in ocr_result[0]["rec_texts"]:
+                        plate_text += line
+                    print(f"Plate {i}: {plate_text}")
+                else:
+                    print(f"Plate {i}: OCR không phát hiện được text")
+                    
+            except Exception as e:
+                print(f"Plate {i}: Lỗi OCR - {e}")
+                continue
 
         return plate_text
 
@@ -89,7 +77,7 @@ if __name__ == "__main__":
         test_model = ImgToPlate() # Ví dụ dùng model chuẩn để test code
         
         # Đường dẫn ảnh của bạn
-        img_path = r"/home/lam/BTL/Drive-plate-OCR/test_data/anh-bia-6.jpg"
+        img_path = r"/home/lam/BTL/Drive-plate-OCR/test_data/dich-bien-so-xe-phong-thuy.jpg"
         
         results = test_model(cv2.imread(img_path))
         print("\n--- FINAL RESULTS ---")

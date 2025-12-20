@@ -1,11 +1,11 @@
 """
 Helper functions để xử lý authentication với backend
 """
-from api_client import log_entry
-from api_client import get_card_info
-from api_client import log_exit
+from call_api_worker import log_entry
+from call_api_worker import get_card_info
+from call_api_worker import log_exit
 import config
-from api_client import login_and_get_token
+from call_api_worker import login_and_get_token
 
 def ensure_authenticated():
     """

@@ -6,6 +6,8 @@ __pycache__/
 *.pyc
 *.pyo
 
+node_modules/
+
 # Model files (if too large for git)
 # *.onnx
 

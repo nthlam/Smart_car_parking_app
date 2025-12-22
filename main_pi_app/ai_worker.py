@@ -8,21 +8,9 @@ import re
 from datetime import datetime
 
 def clean_plate_text(plate_text):
-    """
-    Làm sạch text biển số, chỉ giữ lại chữ cái và số.
-    Loại bỏ các ký tự đặc biệt, khoảng trắng, dấu câu, dấu gạch ngang.
-    
-    Args:
-        plate_text: Text gốc từ OCR
-        
-    Returns:
-        str: Text đã được làm sạch (chỉ chứa 0-9, a-z, A-Z)
-    """
     if not plate_text:
-        return ""
-    
+        return "" 
     # Chỉ giữ lại chữ cái (a-z, A-Z) và số (0-9)
-    # Loại bỏ tất cả ký tự khác bao gồm dấu gạch ngang
     cleaned = re.sub(r'[^a-zA-Z0-9]', '', plate_text)
     
     print(f"[CLEAN] Gốc: '{plate_text}' → Sau khi làm sạch: '{cleaned}'")

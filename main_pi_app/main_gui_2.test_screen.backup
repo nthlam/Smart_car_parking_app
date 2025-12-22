@@ -4,12 +4,15 @@ from PyQt5.QtWidgets import QApplication, QLabel, QMainWindow, QVBoxLayout, QWid
 from PyQt5.QtGui import QImage, QPixmap
 from PyQt5.QtCore import QThread, pyqtSignal, Qt
 
+# import os
+# os.environ.pop("QT_QPA_PLATFORM_PLUGIN_PATH", None)
+
 class VideoThread(QThread):
     # Signal gửi ảnh QImage về giao diện chính
     change_pixmap_signal = pyqtSignal(QImage)
 
     def run(self):
-        self.cap = cv2.VideoCapture(4)
+        self.cap = cv2.VideoCapture(0)
         if not self.cap.isOpened():
             print("Lỗi: Không thể mở camera.")
             return

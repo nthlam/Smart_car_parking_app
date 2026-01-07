@@ -4,7 +4,7 @@ import base64
 import time
 
 # Đường dẫn ảnh muốn gửi
-image_path = r"/home/lam/iot_btl/Drive-plate-OCR/test_data/dich-bien-so-xe-phong-thuy.jpg"
+image_path = r"./image_test/images.jpeg"
 
 # đọc ảnh, encode Base64
 with open(image_path, "rb") as f:

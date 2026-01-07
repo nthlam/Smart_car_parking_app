@@ -132,6 +132,16 @@ class ParkingLogicThread(QThread):
 
     def run(self):
         self.hw = HardwareManager()
+        
+        # Auto-login admin để lấy JWT token
+        self.log_signal.emit("🔐 Đang đăng nhập hệ thống...")
+        login_success = call_api_worker.login()
+        
+        if not login_success:
+            self.log_signal.emit("❌ ĐĂNG NHẬP THẤT BẠI! Kiểm tra API server và credentials.")
+            self.status_signal.emit("LỖI: KHÔNG THỂ ĐĂNG NHẬP")
+            return
+        
         self.log_signal.emit(">>> HỆ THỐNG SẴN SÀNG <<<")
 
         try:
@@ -375,32 +385,6 @@ class ParkingApp(QMainWindow):
             }
         """)
         header_layout = QHBoxLayout(header_frame)
-        
-        # Button Đăng ký thẻ mới
-        self.btn_add_card = QPushButton("➕ ĐĂNG KÝ THẺ MỚI")
-        self.btn_add_card.setMinimumHeight(50)
-        self.btn_add_card.setFont(QFont("Arial", 14, QFont.Bold))
-        self.btn_add_card.setCursor(Qt.PointingHandCursor)
-        self.btn_add_card.setStyleSheet("""
-            QPushButton {
-                background-color: #27ae60;
-                color: white;
-                border: none;
-                border-radius: 8px;
-                padding: 12px 25px;
-            }
-            QPushButton:hover {
-                background-color: #229954;
-            }
-            QPushButton:pressed {
-                background-color: #1e8449;
-            }
-        """)
-        self.btn_add_card.clicked.connect(self.open_add_card_window)
-        header_layout.addWidget(self.btn_add_card)
-        
-        # Spacer
-        header_layout.addStretch()
         
         # Button Mode Toggle
         self.btn_mode_toggle = QPushButton("🚗 CHECK-IN MODE")
@@ -656,20 +640,6 @@ class ParkingApp(QMainWindow):
         """Show transparent toast notification"""
         toast = ToastNotification(self, message, toast_type)
         toast.show_toast()
-    
-    def open_add_card_window(self):
-        """Mở cửa sổ đăng ký thẻ mới"""
-        from add_card_window import AddCardWindow
-        
-        # Tạo cửa sổ mới (độc lập)
-        self.add_card_window = AddCardWindow(self.logic_thread.hw, parent=None)
-        
-        # Kết nối signal để hiển thị toast trên main window
-        self.add_card_window.toast_signal.connect(self.show_toast)
-        
-        # Hiển thị cửa sổ
-        self.add_card_window.show()
-        self.txt_log.append("[SYSTEM] 🆕 Đã mở màn hình đăng ký thẻ mới")
     
     def toggle_mode(self):
         """Chuyển đổi giữa chế độ Check-in và Check-out"""

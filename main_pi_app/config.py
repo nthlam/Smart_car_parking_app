@@ -1,5 +1,5 @@
 # Chế độ chạy
-MOCK_MODE = False # Đặt là False khi muốn chạy code thật
+MOCK_MODE = True  # Đặt là True để test với input terminal, False khi dùng RFID thật
 
 # Thời gian timeout khi gọi LPR API (giây)
 LPR_TIMEOUT_SECONDS = 4

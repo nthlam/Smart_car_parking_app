@@ -10,6 +10,7 @@ from PyQt5.QtGui import QFont
 
 import config
 import requests
+import call_api_worker  # Import để dùng login()
 
 
 class AddCardWindow(QWidget):
@@ -18,6 +19,10 @@ class AddCardWindow(QWidget):
     # Signals
     toast_signal = pyqtSignal(str, str)  # (message, type)
     log_signal = pyqtSignal(str)  # Signal riêng cho log (thread-safe)
+    update_user_info_signal = pyqtSignal(str, str)  # (text, style) - Cập nhật thông tin user
+    enable_scan_button_signal = pyqtSignal(bool)  # Enable/disable scan button
+    enable_create_user_button_signal = pyqtSignal(bool, str)  # (enabled, text) - Enable/disable create user button
+    user_data_created_signal = pyqtSignal(dict)  # Lưu user data khi tạo thành công
     
     def __init__(self, hardware_manager, parent=None):
         super().__init__(parent)
@@ -38,8 +43,21 @@ class AddCardWindow(QWidget):
         
         self.initUI()
         
-        # Kết nối signal log
+        # Kết nối signals
         self.log_signal.connect(self._append_log)
+        self.update_user_info_signal.connect(self._update_user_info)
+        self.enable_scan_button_signal.connect(self._enable_scan_button)
+        self.enable_create_user_button_signal.connect(self._enable_create_user_button)
+        self.user_data_created_signal.connect(self._save_user_data)
+        
+        # Kiểm tra token, nếu chưa có thì login
+        if not config.JWT_TOKEN:
+            self.log("🔐 Đang đăng nhập...")
+            if call_api_worker.login():
+                self.log("✅ Đăng nhập thành công!")
+            else:
+                self.log("❌ Lỗi đăng nhập! Kiểm tra API server.")
+                self.toast_signal.emit("Không thể đăng nhập hệ thống", "error")
     
     def initUI(self):
         main_layout = QVBoxLayout(self)
@@ -272,18 +290,40 @@ class AddCardWindow(QWidget):
         
         layout.addWidget(label)
         layout.addWidget(input_field)
-        _append_log(self, message):
+        
+        return (layout, input_field)
+    
+    def _append_log(self, message):
         """Append log vào QTextEdit (chỉ gọi từ GUI thread)"""
         from datetime import datetime
         timestamp = datetime.now().strftime("%H:%M:%S")
         self.txt_log.append(f"[{timestamp}] {message}")
     
+    def _update_user_info(self, text, style):
+        """Cập nhật label thông tin user (chỉ gọi từ GUI thread)"""
+        self.lbl_user_info.setText(text)
+        self.lbl_user_info.setStyleSheet(style)
+    
+    def _enable_scan_button(self, enabled):
+        """Enable/disable nút quét thẻ (chỉ gọi từ GUI thread)"""
+        self.btn_scan_card.setEnabled(enabled)
+        if enabled:
+            self.btn_scan_card.setText("📡 QUÉT THẺ RFID")
+        else:
+            self.btn_scan_card.setText("📡 ĐANG CHỜ QUÉT THẺ...")
+    
+    def _enable_create_user_button(self, enabled, text):
+        """Enable/disable nút tạo user (chỉ gọi từ GUI thread)"""
+        self.btn_create_user.setEnabled(enabled)
+        self.btn_create_user.setText(text)
+    
+    def _save_user_data(self, user_data):
+        """Lưu user data (chỉ gọi từ GUI thread)"""
+        self.current_user_data = user_data
+    
     def log(self, message):
         """Thêm log vào text edit (thread-safe)"""
-        self.log_signal.emit(message
-        from datetime import datetime
-        timestamp = datetime.now().strftime("%H:%M:%S")
-        self.txt_log.append(f"[{timestamp}] {message}")
+        self.log_signal.emit(message)
     
     def create_user(self):
         """Gọi API để tạo user mới"""
@@ -300,7 +340,12 @@ class AddCardWindow(QWidget):
             return
         
         if len(password) < 6:
-            self.log("❌ Mật khẩu phải có ít nhất 6 ký tự!")
+          Lưu thông tin vào biến local để dùng trong thread
+        local_name = name
+        local_email = email
+        local_password = password
+        
+        #   self.log("❌ Mật khẩu phải có ít nhất 6 ký tự!")
             self.toast_signal.emit("Mật khẩu phải có ít nhất 6 ký tự!", "error")
             return
         
@@ -316,40 +361,43 @@ class AddCardWindow(QWidget):
                 headers = {
                     'Authorization': f'Bearer {config.JWT_TOKEN}',
                     'Content-Type': 'application/json'
-                }
-                payload = {
-                    "user_id": user_id,
-                    "name": name,
-                    "email": email,
-                    "password": password,
-                    "role": "user"
-                }
-                
-                response = requests.post(url, json=payload, headers=headers, timeout=config.API_TIMEOUT)
-                
-                if response.status_code == 201:
-                    data = response.json()
-                    if data.get('status') == 'success':
-                        self.current_user_data = data['data']
-                        self.log(f"✅ Tạo người dùng thành công!")
-                        self.log(f"   📧 Email: {email}")
-                        self.log(f"   🔑 Mật khẩu: {password}")
+                }# Lưu user data qua signal (thread-safe)
+                        self.user_data_created_signal.emit(data['data'])
                         
-                        # Cập nhật UI
-                        self.lbl_user_info.setText(
-                            f"✅ Người dùng: {name}\n"
-                            f"📧 Email: {email}\n"
-                            f"🔑 Mật khẩu: {password}"
+                        self.log(f"✅ Tạo người dùng thành công!")
+                        self.log(f"   📧 Email: {local_email}")
+                        self.log(f"   🔑 Mật khẩu: {local_password}")
+                        
+                        # Cập nhật UI qua signal
+                        user_info_text = (
+                            f"✅ Người dùng: {local_name}\n"
+                            f"📧 Email: {local_email}\n"
+                            f"🔑 Mật khẩu: {local_password}"
                         )
-                        self.lbl_user_info.setStyleSheet("""
+                        user_info_style = """
                             background-color: #27ae60;
                             color: white;
                             padding: 15px;
                             border-radius: 6px;
-                        """)
+                        """
+                        self.update_user_info_signal.emit(user_info_text, user_info_style)
                         
-                        # Enable button quét thẻ
-                        self.btn_scan_card.setEnabled(True)
+                        # Enable button quét thẻ qua signal
+                        self.enable_scan_button_signal.emit(True)
+                        self.toast_signal.emit(f"Tạo người dùng {local_
+                            f"📧 Email: {email}\n"
+                            f"🔑 Mật khẩu: {password}"
+                        )
+                        user_info_style = """
+                            background-color: #27ae60;
+                            color: white;
+                            padding: 15px;
+                            border-radius: 6px;
+                        """
+                        self.update_user_info_signal.emit(user_info_text, user_info_style)
+                        
+                        # Enable button quét thẻ qua signal
+                        self.enable_scan_button_signal.emit(True)
                         self.toast_signal.emit(f"Tạo người dùng {name} thành công!", "success")
                     else:
                         raise Exception(data.get('message', 'Unknown error'))
@@ -360,9 +408,8 @@ class AddCardWindow(QWidget):
                 else:
                     error_msg = response.json().get('message', f'Lỗi {response.status_code}')
                     self.log(f"❌ Lỗi: {error_msg}")
-                    self.toast_signal.emit(f"Lỗi tạo user: {error_msg}", "error")
-                    
-            except Exception as e:
+                    self.toast_sig qua signal
+                self.enable_create_user_button_signal.emit(True, 
                 self.log(f"❌ Lỗi kết nối API: {e}")
                 self.toast_signal.emit(f"Lỗi: {str(e)}", "error")
             
@@ -380,23 +427,27 @@ class AddCardWindow(QWidget):
             self.toast_signal.emit("Vui lòng tạo người dùng trước!", "error")
             return
         
-        # Disable button
-        self.btn_scan_card.setEnabled(False)
-        self.btn_scan_card.setText("📡 ĐANG CHỜ QUÉT THẺ...")
+        # Lưu user data vào biến local để tránh race condition
+        user_data = self.current_user_data.copy()
+        
+        # Disable button qua signal
+        self.enable_scan_button_signal.emit(False)
         self.log("📡 Vui lòng quét thẻ RFID...")
         
         def scan_and_call_api():
             try:
-                # Đọc thẻ RFID
-                card_id = self.hw.wait_for_rfid_card()
+                # Đọc thẻ RFID với mode "register"
+                card_id = self.hw.wait_for_rfid_card(mode="register")
                 
                 if not card_id or card_id.lower() == 'exit':
                     self.log("❌ Hủy quét thẻ")
                     self.toast_signal.emit("Đã hủy quét thẻ", "warning")
+                    # Re-enable button
+                    self.enable_scan_button_signal.emit(True)
                     return
                 
                 self.log(f"📡 Đã quét thẻ: {card_id}")
-                self.log(f"Đang tạo thẻ cho {self.current_user_data['name']}...")
+                self.log(f"Đang tạo thẻ cho {user_data['name']}...")
                 
                 # Gọi API tạo thẻ
                 url = f"{config.API_BASE_URL}/admin/cards"
@@ -406,9 +457,9 @@ class AddCardWindow(QWidget):
                 }
                 payload = {
                     "card_id": card_id,
-                    "user_id": self.current_user_data['user_id'],
+                    "user_id": user_data['user_id'],
                     "license_plate": "99A12345",  # Mặc định
-                    "owner_name": self.current_user_data['name']
+                    "owner_name": user_data['name']
                 }
                 
                 response = requests.post(url, json=payload, headers=headers, timeout=config.API_TIMEOUT)
@@ -417,28 +468,24 @@ class AddCardWindow(QWidget):
                     data = response.json()
                     if data.get('status') == 'success':
                         card_data = data['data']
-                        self.log(f"✅ Tạo thẻ thành công!")
-                        self.log(f"   💳 Card ID: {card_data['card_id']}")
-                        self.log(f"   🔢 Biển số: {card_data.get('license_plate', 'N/A')}")
-                        self.log(f"   💰 Số dư: {card_data['balance']:,} VNĐ")
+                        self.log(f"")
+                        self.log(f"🎉 ═══════════════════════════════════════")
+                        self.log(f"✅ TẠO THẺ THÀNH CÔNG!")
+                        self.log(f"═══════════════════════════════════════")
+                        self.log(f"💳 Card ID: {card_data['card_id']}")
+                        self.log(f"👤 Chủ thẻ: {card_data.get('owner_name', 'N/A')}")
+                        self.log(f"🔢 Biển số: {card_data.get('license_plate', 'N/A')}")
+                        self.log(f"💰 Số dư: {card_data['balance']:,} VNĐ")
+                        self.log(f"✓ Trạng thái: {'Đang hoạt động' if card_data.get('is_active') else 'Chưa kích hoạt'}")
+                        self.log(f"═══════════════════════════════════════")
+                        self.log(f"")
                         
-                        self.toast_signal.emit(f"✅ Tạo thẻ {card_id} thành công!", "success")
-                        
-                        # Reset form
-                        self.current_user_data = None
-                        self.btn_scan_card.setEnabled(False)
-                        self.lbl_user_info.setText("⚠️ Vui lòng tạo người dùng trước")
-                        self.lbl_user_info.setStyleSheet("""
-                            background-color: #f39c12;
-                            color: white;
-                            padding: 15px;
-                            border-radius: 6px;
-                        """)
-                        
-                        # Clear inputs
-                        for field in [self.input_user_id, self.input_name, 
-                                     self.input_email, self.input_password]:
-                            field[1].clear()
+                        # Hiển thị toast thành công
+                        success_msg = (
+                            f"Đã tạo thẻ {card_id} thành công!\n"
+                            f"Chủ thẻ: {card_data.get('owner_name', 'N/A')}"
+                        )
+                        self.toast_signal.emit(success_msg, "success")
                     else:
                         raise Exception(data.get('message', 'Unknown error'))
                 else:
@@ -451,7 +498,7 @@ class AddCardWindow(QWidget):
                 self.toast_signal.emit(f"Lỗi: {str(e)}", "error")
             
             finally:
-                self.btn_scan_card.setEnabled(self.current_user_data is not None)
-                self.btn_scan_card.setText("📡 QUÉT THẺ RFID")
+                # Re-enable button - luôn enable lại để có thể quét thẻ tiếp
+                self.enable_scan_button_signal.emit(True)
         
         threading.Thread(target=scan_and_call_api, daemon=True).start()

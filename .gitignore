@@ -17,6 +17,7 @@ gui_env/
 venv/
 .venv/
 .venv_gui/
+new_env/
 env/
 ENV/
 .venv

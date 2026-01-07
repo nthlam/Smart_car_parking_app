@@ -1,5 +1,8 @@
 fastapi
 uvicorn
-ultralytics
-paddlepaddle
-paddleocr
+numpy
+# Dùng bản headless để không phải cài các thư viện đồ họa GUI nặng nề
+opencv-python-headless
+# Thư viện OCR chạy trên nền ONNX
+rapidocr-onnxruntime
+onnxruntime

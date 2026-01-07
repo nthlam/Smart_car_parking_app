@@ -100,7 +100,9 @@ class CameraThread(QThread):
 
     def run(self):
         # Mở camera (0 là camera mặc định)
-        cap = cv2.VideoCapture(0)
+        cam_number = 0
+        cap = cv2.VideoCapture(cam_number)
+        print(f"[Camera] Mở camera số {cam_number}")
         
         while True:
             ret, frame = cap.read()
@@ -216,11 +218,27 @@ class ParkingLogicThread(QThread):
                     # XỬ LÝ THEO MODE
                     if self.current_mode == "checkin":
                         # CHẾ ĐỘ CHECK-IN
+                        # Kiểm tra xem thẻ đã check-in chưa
+                        existing_checkin = call_api_worker.load_checkin_info(card_id)
+                        if existing_checkin:
+                            self.log_signal.emit("❌ Thẻ này đã check-in rồi!")
+                            self.log_signal.emit(f"⏰ Thời gian vào: {existing_checkin['login_time']}")
+                            self.status_signal.emit("LỖI: ĐÃ CHECK-IN")
+                            continue
+                        
                         if info.get('balance', 0) >= config.BALANCE_THRESHOLD:
-                            self.log_signal.emit("Số dư đủ. Mở Barrier.")
-                            self.status_signal.emit("MỜI XE VÀO")
-                            call_api_worker.log_entry(card_id, plate, info)
-                            self.hw.control_barrier("open")
+                            self.log_signal.emit("Số dư đủ. Đang check-in...")
+                            
+                            # Thực hiện check-in
+                            success = call_api_worker.log_entry(card_id, plate, info)
+                            
+                            if success:
+                                self.log_signal.emit("✅ Check-in thành công!")
+                                self.status_signal.emit("MỜI XE VÀO")
+                                self.hw.control_barrier("open")
+                            else:
+                                self.log_signal.emit("❌ Check-in thất bại! Có thể đã check-in rồi.")
+                                self.status_signal.emit("LỖI: KHÔNG THỂ CHECK-IN")
                         else:
                             self.log_signal.emit("Không đủ tiền.")
                             self.status_signal.emit("KHÔNG ĐỦ TIỀN")
@@ -347,17 +365,44 @@ class ParkingApp(QMainWindow):
         main_layout.setContentsMargins(15, 15, 15, 15)
         main_layout.setSpacing(15)
         
-        # === HEADER: Mode Toggle Button ===
+        # === HEADER: Buttons ===
         header_frame = QFrame()
         header_frame.setStyleSheet("""
             QFrame {
-                background-color: white;
+                background-color: #34495e;
                 border-radius: 10px;
                 padding: 10px;
             }
         """)
         header_layout = QHBoxLayout(header_frame)
         
+        # Button Đăng ký thẻ mới
+        self.btn_add_card = QPushButton("➕ ĐĂNG KÝ THẺ MỚI")
+        self.btn_add_card.setMinimumHeight(50)
+        self.btn_add_card.setFont(QFont("Arial", 14, QFont.Bold))
+        self.btn_add_card.setCursor(Qt.PointingHandCursor)
+        self.btn_add_card.setStyleSheet("""
+            QPushButton {
+                background-color: #27ae60;
+                color: white;
+                border: none;
+                border-radius: 8px;
+                padding: 12px 25px;
+            }
+            QPushButton:hover {
+                background-color: #229954;
+            }
+            QPushButton:pressed {
+                background-color: #1e8449;
+            }
+        """)
+        self.btn_add_card.clicked.connect(self.open_add_card_window)
+        header_layout.addWidget(self.btn_add_card)
+        
+        # Spacer
+        header_layout.addStretch()
+        
+        # Button Mode Toggle
         self.btn_mode_toggle = QPushButton("🚗 CHECK-IN MODE")
         self.btn_mode_toggle.setMinimumHeight(50)
         self.btn_mode_toggle.setFont(QFont("Arial", 16, QFont.Bold))
@@ -611,6 +656,20 @@ class ParkingApp(QMainWindow):
         """Show transparent toast notification"""
         toast = ToastNotification(self, message, toast_type)
         toast.show_toast()
+    
+    def open_add_card_window(self):
+        """Mở cửa sổ đăng ký thẻ mới"""
+        from add_card_window import AddCardWindow
+        
+        # Tạo cửa sổ mới (độc lập)
+        self.add_card_window = AddCardWindow(self.logic_thread.hw, parent=None)
+        
+        # Kết nối signal để hiển thị toast trên main window
+        self.add_card_window.toast_signal.connect(self.show_toast)
+        
+        # Hiển thị cửa sổ
+        self.add_card_window.show()
+        self.txt_log.append("[SYSTEM] 🆕 Đã mở màn hình đăng ký thẻ mới")
     
     def toggle_mode(self):
         """Chuyển đổi giữa chế độ Check-in và Check-out"""

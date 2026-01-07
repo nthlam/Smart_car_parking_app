@@ -1,23 +1,91 @@
-# Python virtual environment
-.venv/
-.venv_gui/
-venv/
+# === Python ===
 __pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+*.whl
 *.pyc
 *.pyo
 
+# Virtual environments
+ai_env/
+gui_env/
+venv/
+.venv/
+.venv_gui/
+env/
+ENV/
+.venv
+
+# === Node.js / TypeScript ===
 node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.npm
+.pnp
+.pnp.js
+package-lock.json
 
-# Model files (if too large for git)
-# *.onnx
+# Build output
+car-park-backend/dist/
+car-park-backend/build/
 
-# Detection outputs
-detection_*.jpg
+# === Environment Variables ===
+.env
+.env.local
+.env.*.local
+car-park-backend/.env
 
-# IDE files
+# === IDE / Editor ===
 .vscode/
 .idea/
-
-# System files
+*.swp
+*.swo
+*~
 .DS_Store
+
+# === AI Models (large files - uncomment if needed) ===
+# *.onnx
+# *.pt
+# *.pth
+# *.h5
+# *.pb
+# *.weights
+Drive-plate-OCR/50ep1000imgcar.onnx
+Drive-plate-OCR/server/50ep1000imgcar.onnx
+Drive-plate-OCR/server/50ep1000imgcar.pt
+
+# === Test / Temp Files ===
+test_data/
+image_test/
+detected_plates/
+detection_*.jpg
+*.log
+
+# === OS specific ===
 Thumbs.db
+.DS_Store
+
+# === Backup files ===
+*.backup
+*.bak
+main_pi_app/main.py.backup
+main_pi_app/main_gui_2.test_screen.backup
+
+# === Metadata ===
+main_pi_app/meta_data/
+
+# === Coverage & Testing ===
+.coverage
+htmlcov/
+.pytest_cache/
+.tox/
+
+# === Raspberry Pi specific ===
+# Uncomment if you want to exclude Pi-specific config
+# config_pi.py

@@ -1,0 +1,10 @@
+can thay duong dan model 
+
+==========================================================
+# Lần đầu (chậm ~25-30 phút)
+docker build -f Dockerfile.optimized -t ai-ocr:optimized .
+
+# Lần sau khi chỉ sửa code (nhanh ~5-10 giây)
+docker build -f Dockerfile.optimized -t ai-ocr:optimized .
+docker-compose up -d
+

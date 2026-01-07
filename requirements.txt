@@ -1,7 +1,6 @@
-fastapi
+fastapi[standard]
 uvicorn
 ultralytics
-easyocr
 
 requests
 opencv-python

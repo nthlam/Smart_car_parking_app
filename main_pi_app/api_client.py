@@ -109,6 +109,14 @@ def log_entry(card_id, plate_number, card_info):
                     print(f"[LOG_ENTRY] Đã lưu thông tin checkin vào file .meta")
                 
                 return True
+        elif response.status_code == 400:
+            # Xử lý lỗi từ backend (thẻ đã check-in)
+            try:
+                error_data = response.json()
+                print(f"[LOG_ENTRY] Lỗi: {error_data.get('message', 'Unknown error')}")
+            except:
+                print(f"[LOG_ENTRY] Lỗi 400: Bad request")
+            return False
         
         print(f"[LOG_ENTRY] Loi checkin: {response.status_code}")
         return False
